@@ -1,0 +1,924 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>[hidden]{display:none!important}body{margin:0}</style>
+<title>AushadhiVaani</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Hind:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* Layout concept: one counter-top screen. Left = say it + safety result, right = audit log, below = shelf inventory.
+   Colour is reserved for state (safe / warn / danger); teal is the only brand hue. */
+:root{
+  --bg:#EEF3F1; --surface:#FFFFFF; --surface-2:#F5F8F7; --ink:#0E1A1F; --muted:#485A62; --line:#CBD8D4;
+  --accent:#0B6B5F; --accent-ink:#FFFFFF; --accent-soft:#D7EFE9;
+  --band:#0C2A29; --band-ink:#E8F5F1; --band-muted:#9CC3BA;
+  --safe:#146C34; --safe-bg:#DDF4E5; --warn:#8A4B00; --warn-bg:#FFEBC2; --danger:#B3132A; --danger-bg:#FDE3E6;
+  --focus:#0A58CA;
+  --font-display:'Bricolage Grotesque','Hind',system-ui,sans-serif;
+  --font-body:'Hind',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --font-mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0A1215; --surface:#121F24; --surface-2:#182A30; --ink:#EAF3F4; --muted:#A3B8BD; --line:#2B4047;
+  --accent:#3FD0B6; --accent-ink:#04201B; --accent-soft:#12383A;
+  --band:#06191A; --band-ink:#E8F5F1; --band-muted:#86B3AA;
+  --safe:#5BDB8E; --safe-bg:#10331F; --warn:#FFC24D; --warn-bg:#3A2A06; --danger:#FF7D8B; --danger-bg:#401119;
+  --focus:#7CB4FF; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0A1215; --surface:#121F24; --surface-2:#182A30; --ink:#EAF3F4; --muted:#A3B8BD; --line:#2B4047;
+  --accent:#3FD0B6; --accent-ink:#04201B; --accent-soft:#12383A;
+  --band:#06191A; --band-ink:#E8F5F1; --band-muted:#86B3AA;
+  --safe:#5BDB8E; --safe-bg:#10331F; --warn:#FFC24D; --warn-bg:#3A2A06; --danger:#FF7D8B; --danger-bg:#401119;
+  --focus:#7CB4FF; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.45;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+h1,h2,h3,p{margin:0}
+.wrap{max-width:1280px;margin-inline:auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.num{font-variant-numeric:tabular-nums}
+.mono{font-family:var(--font-mono);font-size:.88em}
+svg.i{width:1.1em;height:1.1em;flex:none;vertical-align:-.17em}
+
+/* top band */
+.top{background:var(--band);color:var(--band-ink);margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 14px);padding-bottom:14px}
+.top .wrap{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:12px;min-width:0}
+.brand h1{font-family:var(--font-display);font-weight:800;font-size:1.65rem;letter-spacing:-.01em;line-height:1}
+.brand small{display:block;color:var(--band-muted);font-size:.8rem;margin-top:4px}
+.brand .deva{font-weight:600;color:var(--band-ink);margin-left:8px;font-size:1rem;letter-spacing:0}
+.status{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:6px 14px;border-radius:999px;border:1.5px solid rgba(232,245,241,.35);background:transparent;color:var(--band-ink);font-weight:600;font-size:.92rem;cursor:pointer}
+.pill[aria-pressed="true"]{background:var(--band-ink);color:var(--band)}
+.sync{cursor:default;border-style:solid}
+.sync.online{border-color:#5BDB8E}
+.sync.offline{background:#FFC24D;color:#2B1B00;border-color:#FFC24D}
+.sync.syncing{background:#7CB4FF;color:#04152E;border-color:#7CB4FF}
+.dot{width:10px;height:10px;border-radius:50%;background:currentColor;flex:none}
+.sync.online .dot{background:#5BDB8E}
+
+/* pipeline */
+.pipe{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;padding:12px 0 0;margin:0;list-style:none;font-size:.85rem;color:var(--band-muted)}
+.pipe li{display:inline-flex;align-items:center;gap:8px}
+.pipe li+li::before{content:"";width:14px;height:2px;background:var(--band-muted);opacity:.6}
+.pipe b{font-weight:600;color:var(--band-ink)}
+.pipe .flow b{background:var(--accent);color:var(--accent-ink);padding:2px 10px;border-radius:6px}
+
+main.wrap{padding-block:20px 48px;display:flex;flex-direction:column;gap:20px}
+.cols{display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:1040px){.cols{grid-template-columns:minmax(0,1.6fr) minmax(320px,1fr);align-items:start}}
+.stack{display:flex;flex-direction:column;gap:20px;min-width:0}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;min-width:0}
+.panel>h2,.ph{font-family:var(--font-display);font-weight:700;font-size:1.25rem;letter-spacing:-.005em}
+.ph{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:baseline;justify-content:space-between;margin-bottom:12px}
+.ph span.hint{font-family:var(--font-body);font-weight:500;font-size:.88rem;color:var(--muted)}
+
+/* counter input */
+.counter-row{display:grid;gap:12px;grid-template-columns:auto minmax(0,1fr);align-items:stretch}
+@media(max-width:520px){.counter-row{grid-template-columns:1fr}}
+.mic{position:relative;width:104px;min-height:104px;border-radius:24px;border:0;background:var(--accent);color:var(--accent-ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-weight:700;font-size:.85rem;cursor:pointer}
+@media(max-width:520px){.mic{width:100%;min-height:72px;flex-direction:row;gap:12px;font-size:1rem}}
+.mic svg{width:38px;height:38px}
+.mic.on{background:var(--danger);color:#fff}
+.mic.on::after{content:"";position:absolute;inset:-6px;border-radius:30px;border:3px solid var(--danger);animation:ring 1.2s ease-out infinite}
+@keyframes ring{from{opacity:.9;transform:scale(.97)}to{opacity:0;transform:scale(1.08)}}
+@media(prefers-reduced-motion:reduce){.mic.on::after{animation:none}}
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.field label,.lbl{font-weight:600;font-size:.88rem;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+textarea#utter{width:100%;min-height:104px;resize:vertical;border:2px solid var(--ink);border-radius:14px;background:var(--surface);padding:12px 14px;font-size:1.25rem;line-height:1.35}
+.tag{display:inline-flex;align-items:center;gap:6px;background:var(--accent);color:var(--accent-ink);padding:1px 8px;border-radius:6px;font-size:.75rem;font-weight:700;letter-spacing:.03em}
+.controls{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:12px}
+select,input[type=text],input[type=number],input[type=date],input[type=search]{min-height:44px;border:1.5px solid var(--line);border-radius:10px;background:var(--surface);padding:6px 10px;max-width:100%}
+select{font-weight:600}
+.switch{display:inline-flex;align-items:center;gap:10px;cursor:pointer;font-weight:600;min-height:44px}
+.switch input{position:absolute;opacity:0;width:1px;height:1px}
+.switch .tr{width:46px;height:26px;border-radius:99px;background:var(--line);position:relative;transition:background .15s;flex:none}
+.switch .tr::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--surface);box-shadow:0 0 0 1px var(--muted);transition:transform .15s}
+.switch input:checked+.tr{background:var(--accent)}
+.switch input:checked+.tr::after{transform:translateX(20px)}
+.switch input:focus-visible+.tr{outline:3px solid var(--focus);outline-offset:2px}
+.btn{min-height:48px;padding:8px 18px;border-radius:12px;border:2px solid var(--ink);background:var(--surface);font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.confirm{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.btn.sm{min-height:38px;padding:4px 12px;font-size:.9rem;border-width:1.5px}
+.btn.quiet{border-color:var(--line);font-weight:600}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.micmsg{margin-top:10px;font-size:.92rem;padding:8px 12px;border-radius:10px;background:var(--surface-2);color:var(--muted)}
+.micmsg.warn{background:var(--warn-bg);color:var(--warn)}
+.samples{margin-top:16px;display:flex;flex-direction:column;gap:10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1.5px solid var(--line);background:var(--surface-2);border-radius:999px;padding:8px 14px;cursor:pointer;font-weight:500;text-align:left;min-height:44px}
+.chip:hover{border-color:var(--accent)}
+.chip.edge{border-style:dashed}
+.flownote{margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--accent-soft);font-size:.92rem}
+.flownote b{font-weight:700}
+
+/* result */
+.empty{padding:18px;border:2px dashed var(--line);border-radius:14px;color:var(--muted)}
+.heard{display:grid;gap:4px;margin-bottom:14px;font-size:.95rem;color:var(--muted)}
+.heard q{color:var(--ink);font-weight:600;quotes:"“" "”"}
+.heard del{color:var(--danger)}
+.examplebar{display:inline-block;background:var(--surface-2);border:1px solid var(--line);color:var(--muted);padding:1px 10px;border-radius:6px;font-size:.78rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;margin-bottom:10px}
+.items{display:flex;flex-direction:column;gap:14px}
+.item{border:3px solid var(--line);border-radius:16px;background:var(--surface);overflow:hidden}
+.item.lvl-safe{border-color:var(--safe)}
+.item.lvl-warn{border-color:var(--warn)}
+.item.lvl-danger{border-color:var(--danger)}
+.item.st-cancelled{opacity:.65;border-style:dashed}
+.ihead{display:flex;flex-wrap:wrap;gap:10px 16px;justify-content:space-between;align-items:flex-start;padding:14px 16px 6px}
+.ihead h3{font-family:var(--font-display);font-weight:800;font-size:1.7rem;line-height:1.1;letter-spacing:-.01em}
+.ihead h3 small{font-size:1.1rem;font-weight:600;color:var(--muted)}
+.ihead p{color:var(--muted);font-size:.95rem;margin-top:4px}
+.acts{display:flex;flex-wrap:wrap;gap:6px}
+.act{font-size:.78rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:4px 10px;border-radius:6px;background:var(--ink);color:var(--bg)}
+.ibody{padding:8px 16px 16px;display:flex;flex-direction:column;gap:12px}
+.matchnote{padding:10px 12px;border-radius:10px;background:var(--warn-bg);color:var(--warn);font-weight:600}
+.matchnote .chips{margin-top:8px}
+.lasa{border-radius:12px;background:var(--danger);color:#fff;padding:12px 14px}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .lasa{background:var(--danger-bg);color:var(--ink);border:2px solid var(--danger)}}
+:root[data-theme="dark"] .lasa{background:var(--danger-bg);color:var(--ink);border:2px solid var(--danger)}
+.lasa h4{margin:0 0 6px;font-family:var(--font-display);font-size:1.05rem;display:flex;gap:8px;align-items:center;letter-spacing:.02em;text-transform:uppercase}
+.lasa .vs{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin:8px 0}
+.lasa .side{background:rgba(255,255,255,.16);border-radius:10px;padding:8px 10px}
+.lasa .side.you{background:#fff;color:#7A0A1B}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .lasa .side.you{background:var(--surface);color:var(--ink)}}
+:root[data-theme="dark"] .lasa .side.you{background:var(--surface);color:var(--ink)}
+.lasa .side b{display:block;font-size:1.1rem}
+.lasa .side span{font-size:.88rem}
+.lasa p{font-size:.95rem}
+.grid2{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
+.box{background:var(--surface-2);border-radius:12px;padding:12px 14px;min-width:0}
+.box h4{margin:0 0 8px;font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.flow{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 12px;font-family:var(--font-display);font-weight:800}
+.flow .big{font-size:2.8rem;line-height:1}
+.flow .arrow{font-size:1.8rem;color:var(--muted)}
+.flow .u{font-size:1rem;font-weight:600;color:var(--muted);font-family:var(--font-body)}
+.flow .big.after.warn{color:var(--warn)} .flow .big.after.danger{color:var(--danger)}
+.sub{font-size:.9rem;color:var(--muted);margin-top:6px}
+.sub.bad{color:var(--danger);font-weight:700} .sub.wn{color:var(--warn);font-weight:700}
+.batches{display:flex;flex-direction:column;gap:8px}
+.bt{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.bt:last-child{border:0;padding-bottom:0}
+.bt .mono{font-weight:700}
+.bt .meta{grid-column:1/2;font-size:.88rem;color:var(--muted)}
+.bt .used{grid-column:2/3;grid-row:1/3;text-align:right;font-weight:700}
+.badge{display:inline-flex;align-items:center;gap:5px;padding:2px 10px;border-radius:999px;font-weight:700;font-size:.82rem;white-space:nowrap}
+.badge.safe{background:var(--safe-bg);color:var(--safe)}
+.badge.warn{background:var(--warn-bg);color:var(--warn)}
+.badge.danger{background:var(--danger-bg);color:var(--danger)}
+.badge.info{background:var(--surface-2);color:var(--muted);border:1px solid var(--line)}
+.warns{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+.warns li{display:flex;gap:8px;align-items:flex-start;padding:8px 12px;border-radius:10px;font-weight:600}
+.warns li.warn{background:var(--warn-bg);color:var(--warn)}
+.warns li.danger{background:var(--danger-bg);color:var(--danger)}
+.warns li.ok{background:var(--safe-bg);color:var(--safe)}
+.btns{display:flex;flex-wrap:wrap;gap:10px}
+.done{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;padding:12px 14px;border-radius:12px;background:var(--safe-bg);color:var(--safe);font-weight:700}
+.spoken{font-size:.88rem;color:var(--muted);display:flex;gap:8px;align-items:flex-start;margin-top:12px}
+.spoken q{quotes:"“" "”"}
+
+/* log */
+.logwrap{max-height:760px;overflow:auto;display:flex;flex-direction:column;gap:10px;padding-right:2px}
+.le{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;background:var(--surface-2);min-width:0}
+.le .t{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between;font-size:.82rem;color:var(--muted)}
+.le q{font-weight:600;font-size:1rem;word-break:break-word;quotes:"“" "”"}
+.le .parsed{display:flex;flex-wrap:wrap;gap:6px}
+.le .p{font-family:var(--font-mono);font-size:.78rem;padding:2px 8px;border-radius:6px;background:var(--surface);border:1px solid var(--line);word-break:break-word}
+.le .o{font-size:.88rem;font-weight:600}
+
+/* inventory */
+.invtools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+.invtools input[type=search]{flex:1 1 220px}
+.invhead,.inv{display:grid;grid-template-columns:minmax(170px,1.5fr) minmax(120px,.9fr) minmax(190px,1.3fr) minmax(110px,.8fr) minmax(170px,1.5fr) 92px;gap:8px 14px;align-items:center}
+.invhead{padding:0 14px 8px;font-size:.78rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.inv{padding:12px 14px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;background:var(--surface)}
+.inv.lvl-danger{border-color:var(--danger);background:var(--danger-bg)}
+.inv.lvl-warn{border-color:var(--warn)}
+.inv .nm{font-weight:700;font-size:1.1rem;line-height:1.2}
+.inv .nm small{display:block;font-weight:500;color:var(--muted);font-size:.85rem}
+.inv .st{font-family:var(--font-display);font-weight:800;font-size:1.5rem}
+.inv .ln{font-size:.88rem;color:var(--muted)}
+.invrow-act{display:flex;gap:6px;justify-content:flex-end}
+@media(max-width:900px){
+  .invhead{display:none}
+  .inv{grid-template-columns:1fr 1fr}
+  .inv>*{min-width:0}
+  .inv>[data-label]::before{content:attr(data-label);display:block;font-size:.72rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+  .inv>:first-child,.inv>.ln,.inv>.invrow-act{grid-column:1/-1}
+  .invrow-act{justify-content:flex-start}
+}
+details.addbox{margin-top:12px;border:1.5px solid var(--line);border-radius:12px;padding:0 14px}
+details.addbox summary{cursor:pointer;font-weight:700;min-height:48px;display:flex;align-items:center}
+.form{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));padding-bottom:14px}
+.form .field input{width:100%}
+.form .wide{grid-column:1/-1}
+
+.lasatable{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.pair{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--surface-2);font-size:.92rem}
+.pair b{font-size:1rem}
+.pair .x{color:var(--danger);font-weight:800;padding:0 6px}
+.foot{font-size:.85rem;color:var(--muted)}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:12px;font-weight:600;z-index:20;max-width:calc(100vw - 32px)}
+</style></head><body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <svg class="i" style="width:44px;height:44px" viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect x="3" y="15" width="42" height="18" rx="9" transform="rotate(-35 24 24)" fill="#3FD0B6"/><path d="M24 10 L24 38" transform="rotate(-35 24 24)" stroke="#0C2A29" stroke-width="3"/><path d="M8 40q4-8 8 0t8 0 8 0 8 0" stroke="#E8F5F1" stroke-width="2.5" stroke-linecap="round" fill="none"/></svg>
+      <div><h1>AushadhiVaani<span class="deva">औषधि वाणी</span></h1><small>Voice-first stock and drug-safety copilot for the chemist's counter · Scaler × Wispr Flow, India Runs on Voice</small></div>
+    </div>
+    <div class="status">
+      <span id="sync" class="pill sync online" role="status" aria-live="polite"></span>
+      <button id="offToggle" class="pill" type="button" aria-pressed="false">Simulate offline</button>
+      <button id="muteToggle" class="pill" type="button" aria-pressed="false"></button>
+    </div>
+  </div>
+  <div class="wrap">
+    <ol class="pipe" aria-label="How a command flows">
+      <li>Counter voice</li>
+      <li class="flow"><b>Wispr Flow</b> dictation + cleanup</li>
+      <li><b>Parser</b> action · medicine · strength · strips</li>
+      <li><b>Safety check</b> LASA · expiry · stock</li>
+      <li><b>1-tap confirm</b> then deduct</li>
+    </ol>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="cols">
+    <div class="stack">
+      <section class="panel" aria-labelledby="h-counter">
+        <div class="ph"><h2 id="h-counter">Counter</h2><span class="hint">Say it or type it. Hinglish is fine.</span></div>
+        <div class="counter-row">
+          <button id="mic" class="mic" type="button" aria-pressed="false" aria-label="Start voice input">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+            <span id="micLabel">Tap to speak</span>
+          </button>
+          <div class="field">
+            <label for="utter">Command <span class="tag">Wispr Flow</span> <span style="font-weight:500">dictates straight into this box</span></label>
+            <textarea id="utter" rows="3" placeholder="e.g. Amaryl 2 mg ke 3 patte dena" autocomplete="off" spellcheck="false"></textarea>
+          </div>
+        </div>
+        <div id="micmsg" class="micmsg" hidden></div>
+        <div class="controls">
+          <button id="run" class="btn primary" type="button">Run command</button>
+          <div class="field" style="flex-direction:row;align-items:center;gap:8px">
+            <label for="lang" style="margin:0">Speech language</label>
+            <select id="lang">
+              <option value="hi-IN">Hindi · hi-IN</option>
+              <option value="en-IN">English · en-IN</option>
+              <option value="mr-IN">Marathi · mr-IN</option>
+              <option value="ta-IN">Tamil · ta-IN</option>
+              <option value="bn-IN">Bengali · bn-IN</option>
+            </select>
+          </div>
+          <label class="switch"><input id="noise" type="checkbox"><span class="tr"></span><span>Counter noise / fast speech</span></label>
+        </div>
+        <div class="samples">
+          <div class="lbl">Counter commands, one tap</div>
+          <div class="chips" id="samples"></div>
+          <div class="lbl">Edge cases</div>
+          <div class="chips" id="edges"></div>
+        </div>
+        <p class="flownote"><b>Where Wispr Flow fits.</b> Hold your Flow key, speak, release: Flow types clean, punctuated Hinglish into the box above and removes fillers. AushadhiVaani then parses that text. The mic button is a built-in fallback using the browser's Web Speech API, and after a warning you can also say or type <i>haan</i> / <i>nahi</i> to confirm or cancel.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="h-result" aria-live="polite">
+        <div class="ph"><h2 id="h-result">Safety result</h2><span class="hint" id="resultHint"></span></div>
+        <div id="result"></div>
+      </section>
+    </div>
+
+    <section class="panel" aria-labelledby="h-log">
+      <div class="ph"><h2 id="h-log">Counter voice &amp; audit log</h2><button id="clearLog" class="btn sm quiet" type="button">Clear log</button></div>
+      <div id="log" class="logwrap"></div>
+    </section>
+  </div>
+
+  <section class="panel" aria-labelledby="h-inv">
+    <div class="ph"><h2 id="h-inv">Shelf inventory</h2><span class="hint" id="invCount"></span></div>
+    <div class="invtools">
+      <input id="invFilter" type="search" placeholder="Filter by name, generic or batch" aria-label="Filter inventory">
+      <button id="reset" class="btn sm quiet" type="button">Reset demo data</button>
+    </div>
+    <div class="invhead" aria-hidden="true"><span>Medicine</span><span>Batch</span><span>Expiry</span><span>Strips</span><span>LASA note</span><span></span></div>
+    <div id="inv"></div>
+    <details class="addbox" id="addbox">
+      <summary>Add medicine or restock a batch</summary>
+      <form id="addForm" class="form" autocomplete="off">
+        <div class="field"><label for="f-brand">Brand</label><input id="f-brand" type="text" list="brandlist" required placeholder="Amlong"><datalist id="brandlist"></datalist></div>
+        <div class="field"><label for="f-str">Strength</label><input id="f-str" type="text" placeholder="20 mg"></div>
+        <div class="field"><label for="f-gen">Generic (optional)</label><input id="f-gen" type="text" placeholder="amlodipine"></div>
+        <div class="field"><label for="f-batch">Batch no.</label><input id="f-batch" type="text" required placeholder="AML-25C01"></div>
+        <div class="field"><label for="f-exp">Expiry</label><input id="f-exp" type="date" required></div>
+        <div class="field"><label for="f-qty">Strips to add</label><input id="f-qty" type="number" min="1" value="10" required></div>
+        <div class="field wide"><label for="f-lasa">Look-alike / sound-alike partner (optional)</label><input id="f-lasa" type="text" placeholder="Name that is easily confused with this one"></div>
+        <div class="wide"><button class="btn primary" type="submit">Save to shelf</button></div>
+      </form>
+    </details>
+  </section>
+
+  <section class="panel" aria-labelledby="h-lasa">
+    <div class="ph"><h2 id="h-lasa">Look-alike / sound-alike pairs on this shelf</h2><span class="hint">Demo reference list. Confirm against your pharmacist-in-charge or the ISMP India list.</span></div>
+    <div id="lasaTable" class="lasatable"></div>
+  </section>
+  <p class="foot">Prototype for demonstration. Inventory, parsing and safety checks run in this browser with no API keys. It supports a chemist's judgement and does not replace checking the strip and the prescription.</p>
+</main>
+<div id="toast" role="status" hidden></div>
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Math.random().toString(36).slice(2, 9);
+const LOW = 5, NEAR = 30, LOG_MAX = 120, STORE_KEY = 'aushadhivaani.v1';
+
+/* ---------- dates ---------- */
+const DAY = 86400000;
+const midnight = d => { const x = new Date(d); x.setHours(0,0,0,0); return x; };
+const isoOf = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const addDays = n => { const d = midnight(new Date()); d.setDate(d.getDate()+n); return isoOf(d); };
+const parseISO = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
+const daysLeft = s => Math.round((parseISO(s) - midnight(new Date())) / DAY);
+const fmtDate = s => parseISO(s).toLocaleDateString('en-IN', {day:'2-digit', month:'short', year:'numeric'});
+const fmtTime = ts => new Date(ts).toLocaleTimeString('en-IN', {hour12:false});
+const expStatus = s => { const d = daysLeft(s);
+  return d < 0 ? {lvl:'danger', label:`EXPIRED · ${-d} d ago`, d} : d <= NEAR ? {lvl:'warn', label:`EXPIRING SOON · ${d} d`, d} : {lvl:'safe', label:`SAFE · ${d} d`, d}; };
+
+/* ---------- icons ---------- */
+const IC = {
+  warn:'<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3Z"/><path d="M12 10v4M12 17.5v.01"/></svg>',
+  stop:'<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 8 8 8M16 8l-8 8"/></svg>',
+  ok:'<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+  spk:'<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4Z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>',
+  mute:'<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4Z"/><path d="m17 9 5 6M22 9l-5 6"/></svg>'
+};
+const badge = (lvl, text) => `<span class="badge ${lvl}">${lvl==='danger'?IC.stop:lvl==='warn'?IC.warn:IC.ok}${esc(text)}</span>`;
+
+/* ---------- reference data ---------- */
+// LASA pairs for the demo shelf. "other.key" is set when the partner is also stocked.
+const LASA = [
+  {a:{key:'amlong',name:'Amlong',generic:'amlodipine',use:'blood pressure'}, b:{key:'amaryl',name:'Amaryl',generic:'glimepiride',use:'type 2 diabetes, lowers blood sugar'},
+   risk:'Amaryl given instead of Amlong can cause low blood sugar. Amlong given instead of Amaryl leaves diabetes uncontrolled.', tip:'Read the strip: Amaryl 2 mg is glimepiride, Amlong is amlodipine.'},
+  {a:{key:'pand',name:'Pan-D',generic:'pantoprazole + domperidone',use:'acidity with nausea'}, b:{name:'Pan 40',generic:'pantoprazole',use:'acidity'},
+   risk:'Pan-D carries domperidone. Check the prescription before swapping with plain Pan.', tip:'Pan-D has a D on the strip.'},
+  {a:{key:'telma',name:'Telma 40',generic:'telmisartan',use:'blood pressure'}, b:{name:'Telma-H 40',generic:'telmisartan + hydrochlorothiazide',use:'blood pressure with a diuretic'},
+   risk:'Telma-H adds a diuretic. Wrong pick can drop sodium or pressure too far.', tip:'Telma-H has an H on the strip.'},
+  {a:{key:'augmentin',name:'Augmentin 625',generic:'amoxicillin + clavulanate',use:'antibiotic'}, b:{name:'Augmentin 375',generic:'amoxicillin + clavulanate',use:'antibiotic, lower strength'},
+   risk:'Same name, different strength. Under-dosing an antibiotic is a common slip.', tip:'Say the strength every time.'},
+  {a:{key:'azithral',name:'Azithral 500',generic:'azithromycin',use:'antibiotic'}, b:{name:'Azithral 250',generic:'azithromycin',use:'antibiotic, lower strength'},
+   risk:'Strength mix-up changes the course dose.', tip:'Say the strength every time.'}
+];
+function lasaFor(key){
+  for (const p of LASA){
+    if (p.a.key === key) return {self:p.a, other:p.b, otherKey:p.b.key||null, risk:p.risk, tip:p.tip};
+    if (p.b.key === key) return {self:p.b, other:p.a, otherKey:p.a.key||null, risk:p.risk, tip:p.tip};
+  }
+  const r = S.inv.find(x => keyOf(x.brand) === key && x.lasaNote);
+  if (r) return {self:{name:r.brand,generic:r.generic,use:''}, other:{name:r.lasaNote,generic:'',use:''}, otherKey:null, risk:'Marked by you as easily confused. Check the strip against the prescription.', tip:'Read the name and strength on the strip aloud.'};
+  return null;
+}
+const keyOf = b => String(b).toLowerCase().replace(/[^a-z0-9]+/g,'');
+const ALIASES = {
+  amlong:['amlong','amlung'], amaryl:['amaryl','amaril'], calcimax:['calcimax','calcimaks','calsimax'], dolo:['dolo','dollo'],
+  augmentin:['augmentin','augmantin','ogmentin'], pand:['pan d','pandee','pand'], azithral:['azithral','azithrol','azeethral'], telma:['telma','telmaa']
+};
+
+function seedInventory(){
+  const mk = (brand, strength, generic, batch, days, strips, extra={}) => ({id:uid(), brand, strength, generic, batch, expiry:addDays(days), strips, ...extra});
+  return [
+    mk('Amlong','20 mg','amlodipine','AML-24B17',268,42),
+    mk('Amaryl','2 mg','glimepiride','AMR-23K09',19,8),
+    mk('Amaryl','2 mg','glimepiride','AMR-24D02',330,10),
+    mk('Calcimax','','calcium + vitamin D3','CMX-23H11',-12,6),
+    mk('Calcimax','','calcium + vitamin D3','CMX-24J20',205,25),
+    mk('Dolo','650','paracetamol','DLO-25A44',402,64),
+    mk('Augmentin','625','amoxicillin + clavulanate','AUG-24L03',92,3),
+    mk('Pan-D','','pantoprazole + domperidone','PND-24F31',150,30),
+    mk('Azithral','500','azithromycin','AZT-24G12',61,12),
+    mk('Telma','40','telmisartan','TLM-24M05',300,20)
+  ];
+}
+function seedLog(){
+  const at = (h,m,s) => { const d = new Date(); d.setHours(h,m,s,0); return d.getTime(); };
+  const L = (ts, raw, parsed, level, outcome) => ({id:uid(), ts, source:'sample', lang:'hi-IN', raw, heard:raw, cleaned:raw, chips:parsed.map(t=>({text:t, level})), level, outcome, seed:true});
+  return [
+    L(at(9,41,12), 'Dolo 650 ke 4 patte dena', ['DISPENSE Dolo 650 ×4'], 'safe', 'Applied · 68 → 64 strips'),
+    L(at(9,12,48), 'Telma 40 ke 2 patte nikalna', ['DISPENSE Telma 40 ×2', 'LASA Telma-H 40'], 'warn', 'Applied after confirmation · 22 → 20 strips'),
+    L(at(8,57,3), 'Calcimax expiry check karo', ['EXPIRY Calcimax'], 'danger', 'Info shown · 1 expired batch on shelf')
+  ];
+}
+
+/* ---------- state + persistence ---------- */
+const defaults = () => ({inv:seedInventory(), log:seedLog(), queue:0, lastSync:Date.now(), mute:false, lang:'hi-IN', noise:false, simOffline:false});
+let S = defaults();
+try { const raw = localStorage.getItem(STORE_KEY); if (raw) { const p = JSON.parse(raw); if (p && Array.isArray(p.inv)) S = {...defaults(), ...p}; } } catch(e) {}
+const save = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch(e) {} };
+let RES = null;        // current result {id, raw, heard, ..., items:[]}
+let noiseTick = 0;
+
+/* ---------- offline / sync ---------- */
+let syncing = false, syncTimer = null;
+const isOffline = () => S.simOffline || navigator.onLine === false;
+function renderSync(){
+  const el = $('#sync'); let cls, html;
+  if (isOffline()) { cls='offline'; html = `<span class="dot"></span>Offline · working locally${S.queue?` · ${S.queue} change${S.queue>1?'s':''} waiting`:''}`; }
+  else if (syncing) { cls='syncing'; html = `<span class="dot"></span>Back online · syncing…`; }
+  else { cls='online'; html = `<span class="dot"></span>Online · synced ${fmtTime(S.lastSync)}`; }
+  el.className = 'pill sync ' + cls; el.innerHTML = html;
+  const ob = $('#offToggle'); ob.setAttribute('aria-pressed', String(S.simOffline)); ob.textContent = S.simOffline ? 'Go back online' : 'Simulate offline';
+  const mb = $('#muteToggle'); mb.setAttribute('aria-pressed', String(S.mute)); mb.innerHTML = (S.mute ? IC.mute : IC.spk) + (S.mute ? 'Alerts muted' : 'Spoken alerts on');
+  const note = $('#micmsg');
+  if (isOffline() && !note.dataset.sticky) { note.hidden = false; note.className='micmsg warn'; note.textContent = 'Offline: stock, expiry and look-alike checks keep working here. The browser mic needs internet, so type or dictate with Wispr Flow.'; note.dataset.off='1'; }
+  else if (!isOffline() && note.dataset.off) { note.hidden = true; delete note.dataset.off; }
+}
+function queueChange(n=1){ if (isOffline()) S.queue += n; else S.lastSync = Date.now(); save(); renderSync(); }
+function maybeSync(){
+  if (isOffline()) { renderSync(); return; }
+  if (S.queue > 0) { syncing = true; renderSync(); clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => { syncing = false; S.queue = 0; S.lastSync = Date.now(); save(); renderSync(); toast('All changes synced'); }, 1400); }
+  else renderSync();
+}
+
+/* ---------- parsing ---------- */
+const DEVA = {'अमलोंग':'amlong','अमलॉन्ग':'amlong','एमलोंग':'amlong','अम्लोंग':'amlong','अमलोन्ग':'amlong','एमलॉन्ग':'amlong',
+ 'अमरिल':'amaryl','अमारिल':'amaryl','एमारिल':'amaryl','अमेरिल':'amaryl','अमारील':'amaryl','अमरील':'amaryl',
+ 'कैल्सीमैक्स':'calcimax','कैल्सिमैक्स':'calcimax','कैल्शीमैक्स':'calcimax','केल्सिमैक्स':'calcimax',
+ 'डोलो':'dolo','ऑगमेंटिन':'augmentin','आगमेंटिन':'augmentin','ऑग्मेंटिन':'augmentin','ओगमेंटिन':'augmentin',
+ 'अजिथ्रल':'azithral','एज़िथ्रल':'azithral','अज़िथ्रल':'azithral','अजीथ्रल':'azithral','टेल्मा':'telma','तेल्मा':'telma','पैन':'pan','डी':'d',
+ 'पत्ते':'patte','पत्ता':'patta','पट्टे':'patte','पत्तों':'patte','पट्टा':'patta','पाकीट':'packet',
+ 'एक्सपायरी':'expiry','स्टॉक':'stock','चेक':'check','मिलीग्राम':'mg','एमजी':'mg',
+ 'निकालना':'nikalna','निकालो':'nikalo','निकाल':'nikal','देना':'dena','दीजिए':'dijiye','दे':'de','दो':'do','चाहिए':'chahiye','बताओ':'batao','बताइए':'batao','करो':'karo',
+ 'और':'aur','फिर':'phir','के':'ke','का':'ka','की':'ki','बचा':'bacha','कितना':'kitna','कितने':'kitne','द्या':'dya','काढा':'kadha','शिल्लक':'shillak','दोन':'do','पाच':'paanch',
+ 'हाँ':'haan','हां':'haan','नहीं':'nahi','ठीक':'theek','है':'hai','रुको':'ruko','सही':'sahi','गलत':'galat','भैया':'bhaiya','भाई':'bhai','वो':'woh','वह':'woh','नको':'nahi','होय':'haan',
+ 'एक':'ek','तीन':'teen','चार':'char','पांच':'paanch','पाँच':'paanch','छह':'chhe','छः':'chhe','सात':'saat','आठ':'aath','नौ':'nau','दस':'das','सहा':'chhe','नऊ':'nau','दहा':'das'};
+const C = {'क':'k','ख':'kh','ग':'g','घ':'gh','च':'ch','छ':'chh','ज':'j','झ':'jh','ट':'t','ठ':'th','ड':'d','ढ':'dh','ण':'n','त':'t','थ':'th','द':'d','ध':'dh','न':'n','प':'p','फ':'f','ब':'b','भ':'bh','म':'m','य':'y','र':'r','ल':'l','व':'v','श':'sh','ष':'sh','स':'s','ह':'h','ड़':'d','ढ़':'dh','ज़':'z','फ़':'f'};
+const V = {'अ':'a','आ':'a','इ':'i','ई':'i','उ':'u','ऊ':'u','ऋ':'ri','ए':'e','ऐ':'ai','ओ':'o','औ':'au','ऑ':'o'};
+const M = {'ा':'a','ि':'i','ी':'i','ु':'u','ू':'u','े':'e','ै':'ai','ो':'o','ौ':'au','ॉ':'o','ृ':'ri'};
+function translit(w){
+  w = w.replace(/़/g,''); let out = '';
+  for (let i=0;i<w.length;i++){ const ch = w[i];
+    if (C[ch] !== undefined){ out += C[ch]; const n = w[i+1];
+      if (n === '्') { i++; } else if (n && M[n] !== undefined) { /* matra adds vowel */ } else if (n && /[ंँः]/.test(n)) { out += 'a'; } else if (n) { out += 'a'; } }
+    else if (V[ch] !== undefined) out += V[ch];
+    else if (M[ch] !== undefined) out += M[ch];
+    else if (ch === 'ं' || ch === 'ँ') out += 'n';
+    else if (ch === 'ः') out += 'h';
+  }
+  return out;
+}
+const xlit = w => /[ऀ-ॿ]/.test(w) ? (DEVA[w] || translit(w)) : w;
+const NUMW = {ek:1,one:1,do:2,two:2,teen:3,three:3,char:4,chaar:4,four:4,panch:5,paanch:5,paach:5,five:5,chhe:6,che:6,chhah:6,six:6,saat:7,seven:7,aath:8,eight:8,nau:9,nine:9,das:10,ten:10,gyarah:11,barah:12};
+const numVal = t => /^\d+$/.test(t) ? parseInt(t,10) : (NUMW[t] ?? null);
+const UNITS = new Set(['patte','patta','pate','patti','strip','strips','pack','packs','packet','packets','pattee']);
+const FILLERS = new Set(['bhaiya','bhai','uncle','sir','madam','please','plz','arre','are','uh','um','umm','hmm','woh','wo','vo','jaldi','zara','thoda','mujhe','ji','yaar']);
+const DISP = new Set(['nikal','nikalna','nikalo','nikaal','dena','dedo','dijiye','chahiye','bech','becho','sell','give','dispense','deduct','remove','kam','minus','dya','kadha','kodu']);
+const EXPW = new Set(['expiry','expire','expired','exp','date','batch']);
+const STKW = new Set(['stock','bacha','bachi','bache','kitna','kitne','kitni','baaki','baki','available','shillak','balance','left']);
+const STOP = new Set([...UNITS,...FILLERS,...DISP,...EXPW,...STKW,'check','karo','kar','ka','ke','ki','ko','hai','kya','mg','aur','and','phir','fir','then','batao','bata','de','do','abhi','mein','me','number','tablet','tab','sab','kitna','sirf','also','the','of','for','haan','nahi','yes','no']);
+
+const pk = s => { s = String(s).toLowerCase().replace(/[^a-z]/g,'');
+  s = s.replace(/ph/g,'f').replace(/ck/g,'k').replace(/x/g,'ks').replace(/y/g,'i').replace(/w/g,'v').replace(/ee/g,'i').replace(/oo/g,'u').replace(/aa/g,'a').replace(/kh/g,'k').replace(/sh/g,'s').replace(/c(?=[eiy])/g,'s').replace(/c/g,'k').replace(/z/g,'j').replace(/(.)\1+/g,'$1');
+  return s; };
+function lev(a,b){ const m=a.length,n=b.length; if(!m) return n; if(!n) return m; let p=Array.from({length:n+1},(_,j)=>j);
+  for(let i=1;i<=m;i++){ const c=[i]; for(let j=1;j<=n;j++) c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1)); p=c; } return p[n]; }
+const sim = (a,b) => { const x=pk(a), y=pk(b); if(!x||!y) return 0; return 1 - lev(x,y)/Math.max(x.length,y.length); };
+
+function brands(){
+  const map = new Map();
+  for (const r of S.inv){ const k = keyOf(r.brand); if(!map.has(k)) map.set(k,{key:k, name:r.brand, aliases:ALIASES[k] || [r.brand.toLowerCase()]}); }
+  return [...map.values()];
+}
+function matchBrand(words){
+  const bs = brands(); let best = null;
+  for (let i=0;i<words.length;i++){
+    for (let len=1; len<=3 && i+len<=words.length; len++){
+      const win = words.slice(i,i+len); if (!win.every(w => /^[a-z]+$/.test(w) && !STOP.has(w))) break;
+      const text = win.join(''); if (text.length < 3) continue;
+      const scores = bs.map(b => ({key:b.key, name:b.name, score:Math.max(...b.aliases.map(a => sim(text,a)))})).sort((x,y)=>y.score-x.score);
+      const top = scores[0]; if (!top || top.score < 0.6) continue;
+      if (!best || top.score > best.score + 1e-9 || (Math.abs(top.score-best.score)<1e-9 && len>best.len)) best = {i, len, score:top.score, key:top.key, heard:win.join(' '), alts:scores.slice(1).filter(s=>s.score>=0.5).slice(0,3), top:scores.slice(0,3)};
+    }
+  }
+  if (!best) return null;
+  const rival = best.alts[0];
+  best.type = best.score >= 0.999 ? 'exact' : (best.score >= 0.7 && !(rival && best.score - rival.score < 0.15)) ? 'fuzzy' : 'ambiguous';
+  return best;
+}
+
+function prep(raw){
+  let t = String(raw).normalize('NFC').toLowerCase();
+  t = t.replace(/[०-९]/g, c => '०१२३४५६७८९'.indexOf(c));
+  t = t.replace(/\bek\s+minute\b/g,' ').replace(/[-_\/]+/g,' ');
+  t = t.replace(/(\d)([a-zऀ-ॿ])/g,'$1 $2').replace(/([a-z])(\d)/g,'$1 $2');
+  const toks = (t.match(/[\p{L}\p{M}\p{N}]+(?:\.\d+)?|[,;।!?]|\.(?=\s|$)/gu) || []).map(xlit);
+  return toks;
+}
+const SEP = new Set([',',';','।','.','!','?','aur','and','phir','fir','then']);
+const YES = /^(haan|han|ha|haa|yes|yeah|yep|ok|okay|confirm|confirmed|theek hai|thik hai|sahi hai|sahi|kar do|kardo)\b/;
+const NO = /^(nahi|nahin|na|no|cancel|ruko|ruk|rukiye|galat|stop)\b/;
+
+function parseUtterance(raw){
+  const toks = prep(raw);
+  const clean = toks.filter(t => !FILLERS.has(t));
+  const cleaned = clean.join(' ').replace(/\s+([,;।.!?])/g,'$1');
+  const clauses = []; let cur = [];
+  for (const t of clean){ if (SEP.has(t)) { if (cur.length) clauses.push(cur); cur = []; } else cur.push(t); }
+  if (cur.length) clauses.push(cur);
+  const items = [], unrecognized = []; 
+  for (const w of clauses){
+    const hasDisp = w.some(t=>DISP.has(t)) || /\bde do\b/.test(w.join(' '));
+    const hasExp = w.some(t=>EXPW.has(t)), hasStk = w.some(t=>STKW.has(t));
+    const m = matchBrand(w);
+    if (!m){
+      if ((hasExp || hasStk) && items.length){ const it = items[items.length-1]; if (hasExp && !it.actions.includes('expiry_check')) it.actions.push('expiry_check'); if (hasStk && !it.actions.includes('stock_check')) it.actions.push('stock_check'); }
+      else if (hasDisp || hasExp || hasStk || w.some(t=>UNITS.has(t)) || unknownWord(w)) items.push(newItem(w, null, {hasDisp, hasExp, hasStk}));
+      else unrecognized.push(w.join(' '));
+      continue;
+    }
+    items.push(newItem(w, m, {hasDisp, hasExp, hasStk}));
+  }
+  return {cleaned, items, unrecognized};
+}
+const unknownWord = w => w.find(t => /^[a-z]{3,}$/.test(t) && !STOP.has(t) && !SEP.has(t));
+function newItem(w, m, f){
+  const used = new Set(); let strength = null;
+  if (m){ for (let k=0;k<m.len;k++) used.add(m.i+k);
+    const e = m.i+m.len, n1 = w[e], n2 = w[e+1];
+    if (n1 && /^\d+(\.\d+)?$/.test(n1) && !UNITS.has(n2) && !(n2==='ke' && UNITS.has(w[e+2]) && false)) { strength = n1; used.add(e); if (n2==='mg') used.add(e+1); }
+    else if (m.i>=2 && w[m.i-1]==='mg' && /^\d+$/.test(w[m.i-2])) { strength = w[m.i-2]; used.add(m.i-1); used.add(m.i-2); } }
+  let qty = null;
+  w.forEach((t,i) => { if (qty===null && UNITS.has(t)){ let j=i-1; while(j>=0 && (w[j]==='ke'||used.has(j)&&w[j]==='mg')) j--; const v = j>=0 && !used.has(j) ? numVal(w[j]) : null;
+      if (v!==null) qty=v; else if (numVal(w[i+1])!==null && !used.has(i+1)) qty=numVal(w[i+1]); }});
+  const actions = [];
+  const dispense = f.hasDisp || (qty!==null && !f.hasExp && !f.hasStk);
+  let qtyAssumed = false;
+  if (dispense){ actions.push('dispense');
+    if (qty===null){ const left = w.map((t,i)=>({t,i})).filter(o=>!used.has(o.i) && /^\d+$/.test(o.t)); if (left.length===1) qty=parseInt(left[0].t,10); else { qty=1; qtyAssumed=true; } } }
+  if (f.hasExp) actions.push('expiry_check');
+  if (f.hasStk) actions.push('stock_check');
+  if (!actions.length) actions.push('stock_check');
+  return {id:uid(), clause:w.join(' '), actions, qty, qtyAssumed, strengthSpoken:strength, brandKey:m?m.key:null, unknown:m?null:(unknownWord(w)||null), match:m?{type:m.type, score:m.score, heard:m.heard, alts:m.alts, top:m.top}:{type:'none', alts:[], top:[]}, status:'open', chosen:false, corrected:false};
+}
+
+/* ---------- noise simulation ---------- */
+const GARBLE = {amlong:['amlon','amalong','amlang'], amaryl:['amril','amaral','amarel'], calcimax:['calsimax','kalcimaks'], dolo:['dolu','dollo'], augmentin:['augmantin','ogmentin'], azithral:['azithrol','asithral'], telma:['telmaa','telna'], pand:['pan dee','pand']};
+function rngOf(seed){ let a = seed>>>0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a>>>15, 1|a); t = t + Math.imul(t ^ t>>>7, 61|t) ^ t; return ((t ^ t>>>14)>>>0)/4294967296; }; }
+function applyNoise(text){
+  let h = 7; for (const c of text) h = (h*31 + c.charCodeAt(0))|0; const rnd = rngOf(h + (noiseTick++)*977);
+  const changes = []; let first = true;
+  const parts = text.split(/(\s+)/).map((p,i,arr) => {
+    const core = p.replace(/[^A-Za-z]/g,''); if (core.length < 4) return p;
+    const key = Object.keys(GARBLE).find(k => sim(core, k==='pand'?'pand':k) >= 0.85 && !(k==='pand'));
+    if (!key) return p;
+    if (first || rnd() < 0.6){ first = false; const opts = GARBLE[key]; const g = opts[Math.floor(rnd()*opts.length)];
+      const out = (core[0]===core[0].toUpperCase() ? g[0].toUpperCase()+g.slice(1) : g) + p.replace(/[A-Za-z]/g,''); changes.push({from:core, to:g}); return out; }
+    return p; });
+  let out = parts.join('');
+  if (rnd() < 0.35) { const m = out.match(/\b(\d+)\s*mg\b/i); if (m) { out = out.replace(m[0], ''); changes.push({from:m[0], to:'(swallowed)'}); } }
+  return {text: out.replace(/\s{2,}/g,' ').trim(), changes};
+}
+
+/* ---------- evaluation (live, from inventory) ---------- */
+const numStr = s => { const m = String(s||'').match(/\d+(\.\d+)?/); return m ? Number(m[0]) : null; };
+function evaluate(it){
+  const c = it.calc = {rows:[], brandName:'', generic:'', strengths:[], flags:[], warnings:[], level:'safe', usable:0, alloc:[], shortage:0, before:0, after:0};
+  if (!it.brandKey){ c.level='warn'; c.needsConfirm = true; c.unmatched = true; return it; }
+  let rows = S.inv.filter(r => keyOf(r.brand) === it.brandKey);
+  if (!rows.length){ c.level='danger'; c.noStock = true; return it; }
+  c.brandName = rows[0].brand; c.generic = rows[0].generic;
+  c.strengths = [...new Set(rows.map(r=>r.strength).filter(Boolean))];
+  c.lasa = lasaFor(it.brandKey);
+  if (it.strengthSpoken !== null){
+    const m = rows.filter(r => numStr(r.strength) === Number(it.strengthSpoken));
+    if (m.length) rows = m; else { c.strengthMismatch = true; c.spokenStrength = it.strengthSpoken;
+      const partner = c.lasa && c.lasa.otherKey ? S.inv.find(r => keyOf(r.brand)===c.lasa.otherKey && numStr(r.strength)===Number(it.strengthSpoken)) : null;
+      if (partner) c.partnerStrength = partner.brand; }
+  }
+  rows = rows.slice().sort((a,b)=>a.expiry.localeCompare(b.expiry)); c.rows = rows;
+  const sellable = rows.filter(r => daysLeft(r.expiry) >= 0 && r.strips > 0);
+  c.usable = sellable.reduce((s,r)=>s+r.strips,0);
+  c.expiredRows = rows.filter(r => daysLeft(r.expiry) < 0 && r.strips > 0);
+  c.nearRows = rows.filter(r => { const d=daysLeft(r.expiry); return d>=0 && d<=NEAR && r.strips>0; });
+  c.total = rows.reduce((s,r)=>s+r.strips,0);
+  const disp = it.actions.includes('dispense');
+  if (disp){
+    let need = it.qty; c.before = c.usable;
+    for (const r of sellable){ if (need<=0) break; const take = Math.min(r.strips, need); c.alloc.push({id:r.id, batch:r.batch, take, before:r.strips, after:r.strips-take, expiry:r.expiry}); need -= take; }
+    c.shortage = Math.max(0, need); c.taken = it.qty - c.shortage; c.after = c.before - c.taken;
+    c.usedIds = new Set(c.alloc.map(a=>a.id));
+    c.nearUsed = c.alloc.some(a => daysLeft(a.expiry) <= NEAR);
+  }
+  // warnings
+  const W = c.warnings;
+  if (c.strengthMismatch) W.push({lvl:'danger', text:`${c.brandName} ${c.spokenStrength} mg is not on your shelf. Stocked: ${c.strengths.join(', ')||'one strength'}.` + (c.partnerStrength ? ` ${c.spokenStrength} mg is the strength of ${c.partnerStrength}. Possible mix-up.` : '')});
+  if (disp && c.usable === 0) W.push({lvl:'danger', text: c.total>0 ? 'Every batch of this medicine is expired. Do not dispense.' : 'Out of stock. Nothing to dispense.'});
+  else if (disp && c.shortage>0) W.push({lvl:'danger', text:`Only ${c.usable} strip${c.usable===1?'':'s'} available, ${it.qty} asked.`});
+  if (c.expiredRows.length) W.push({lvl:'danger', text:`Expired batch on shelf: ${c.expiredRows.map(r=>`${r.batch} (${r.strips} strips)`).join(', ')}. Remove it from the counter.`});
+  if (disp && c.nearUsed) W.push({lvl:'warn', text:`Dispensing from a batch that expires in ${Math.min(...c.alloc.map(a=>daysLeft(a.expiry)))} days. Tell the patient.`});
+  else if (!disp && c.nearRows.length) W.push({lvl:'warn', text:`Batch ${c.nearRows.map(r=>r.batch).join(', ')} expires within ${NEAR} days.`});
+  if (disp && c.usable>0 && c.after <= LOW && c.shortage===0) W.push({lvl:'warn', text:`Low stock after this sale: ${c.after} strip${c.after===1?'':'s'} left. Reorder.`});
+  if (!disp && c.usable>0 && c.usable <= LOW) W.push({lvl:'warn', text:`Low stock: ${c.usable} strip${c.usable===1?'':'s'}. Reorder.`});
+  if (!disp && c.usable===0) W.push({lvl:'danger', text: c.total>0 ? 'No sellable strips: all batches expired.' : 'Out of stock.'});
+  if (it.qtyAssumed) W.push({lvl:'warn', text:'No strip count heard. Assuming 1.'});
+  // level
+  const lv = W.map(w=>w.lvl);
+  let level = lv.includes('danger') ? 'danger' : lv.includes('warn') ? 'warn' : 'safe';
+  if (c.lasa && level==='safe') level='warn';
+  if (it.match.type==='fuzzy' || it.match.type==='ambiguous') if (!it.chosen && level==='safe') level='warn';
+  c.level = level;
+  // confirmation rules (dispense only)
+  const reasons = [];
+  if (disp){
+    if (c.lasa) reasons.push('lasa');
+    if ((it.match.type==='fuzzy'||it.match.type==='ambiguous') && !it.chosen) reasons.push('heard');
+    if (c.strengthMismatch) reasons.push('strength');
+    if (it.qtyAssumed) reasons.push('qty');
+    if (c.nearUsed) reasons.push('near');
+    if (c.shortage>0 && c.usable>0) reasons.push('short');
+    if (it.corrected) reasons.push('corrected');
+  }
+  c.reasons = reasons; c.needsConfirm = reasons.length>0;
+  c.blocked = disp && c.usable===0;
+  return it;
+}
+
+/* ---------- audio ---------- */
+let actx = null;
+function beep(level){ if (S.mute) return; try { actx = actx || new (window.AudioContext||window.webkitAudioContext)();
+  const t0 = actx.currentTime, seq = level==='danger' ? [880,660,880] : [660,880];
+  seq.forEach((f,i)=>{ const o=actx.createOscillator(), g=actx.createGain(); o.frequency.value=f; o.type='square'; g.gain.setValueAtTime(0.0001,t0+i*.2); g.gain.exponentialRampToValueAtTime(.12,t0+i*.2+.02); g.gain.exponentialRampToValueAtTime(.0001,t0+i*.2+.17); o.connect(g).connect(actx.destination); o.start(t0+i*.2); o.stop(t0+i*.2+.18); }); } catch(e){} }
+const hindi = () => /^(hi|mr)/.test(S.lang);
+const MSG = {
+  lasa:(a,b)=> hindi() ? `सावधान! ${a} और ${b} के नाम मिलते-जुलते हैं। पत्ता पढ़कर जाँच लें।` : `Caution. ${a} sounds like ${b}. Check the strip before you hand it over.`,
+  expired:(a)=> hindi() ? `${a} का एक बैच एक्सपायर हो चुका है। उसे न दें।` : `${a} has an expired batch. Do not dispense it.`,
+  near:(a,n)=> hindi() ? `${a} ${n} दिन में एक्सपायर होगी।` : `${a} expires in ${n} days.`,
+  low:(a,n)=> hindi() ? `${a} का स्टॉक कम है, ${n} पत्ते बचे।` : `${a} stock is low, ${n} strips left.`,
+  short:(a,n)=> hindi() ? `${a} के सिर्फ ${n} पत्ते उपलब्ध हैं।` : `Only ${n} strips of ${a} available.`,
+  strength:(a,s)=> hindi() ? `${a} ${s} मिलीग्राम स्टॉक में नहीं है।` : `${a} ${s} milligram is not on your shelf.`,
+  heard:(a)=> hindi() ? `मैंने ${a} सुना। क्या यही है? हाँ या नहीं बोलें।` : `I heard ${a}. Is that right? Say yes or no.`,
+  done:(a,q,n)=> hindi() ? `${a}, ${q} पत्ते निकाले। ${n} बचे।` : `${a}, ${q} strips dispensed. ${n} left.`,
+  none:()=> hindi() ? 'दवा समझ नहीं आई। दोबारा बोलें।' : 'I did not catch the medicine. Please say it again.'
+};
+let lastSpoken = '';
+function say(text, level){
+  lastSpoken = text; const el = $('#spokenline'); if (el) el.innerHTML = `${S.mute?IC.mute:IC.spk}<span>${S.mute?'Muted. Would say':'Said aloud'}: <q>${esc(text)}</q></span>`;
+  if (S.mute) return; if (level && level!=='safe') beep(level);
+  try { if ('speechSynthesis' in window){ speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = hindi() ? 'hi-IN' : 'en-IN'; u.rate = 0.95; speechSynthesis.speak(u); } } catch(e){}
+}
+function alertText(items){
+  const out = [];
+  for (const it of items){ const c = it.calc; if (!c || it.status==='cancelled') continue;
+    if (c.unmatched) { out.push(MSG.none()); continue; }
+    if (it.match.type!=='exact' && it.match.type!=='none' && !it.chosen) out.push(MSG.heard(c.brandName));
+    if (c.lasa && it.actions.includes('dispense')) out.push(MSG.lasa(c.lasa.self.name, c.lasa.other.name));
+    if (c.strengthMismatch) out.push(MSG.strength(c.brandName, c.spokenStrength));
+    if (c.expiredRows && c.expiredRows.length) out.push(MSG.expired(c.brandName));
+    if (c.nearUsed) out.push(MSG.near(c.brandName, Math.min(...c.alloc.map(a=>daysLeft(a.expiry)))));
+    else if (!it.actions.includes('dispense') && c.nearRows && c.nearRows.length) out.push(MSG.near(c.brandName, Math.min(...c.nearRows.map(r=>daysLeft(r.expiry)))));
+    if (c.shortage>0 && c.usable>0) out.push(MSG.short(c.brandName, c.usable));
+  }
+  return out.join(' ');
+}
+
+/* ---------- main flow ---------- */
+function run(raw, opt={}){
+  raw = String(raw||'').trim(); if (!raw) { toast('Type or say a command first'); return; }
+  const source = opt.source || 'text', silent = !!opt.silent;
+  if (!silent && RES){ const pend = RES.items.filter(i=>i.status==='pending');
+    if (pend.length){ const n = prep(raw).filter(t=>!FILLERS.has(t)).join(' ');
+      if (YES.test(n)) { logReply(raw,'Voice confirmation: yes'); confirmAll(); return; }
+      if (NO.test(n)) { logReply(raw,'Voice confirmation: no'); cancelAll('Cancelled by voice'); return; } } }
+  if (RES && !silent) RES.items.forEach(i => { if (i.status==='pending') i.status='cancelled'; });
+  if (RES && !silent) syncLog(RES);
+  let heard = raw, noise = [];
+  if (S.noise && !silent){ const r = applyNoise(raw); heard = r.text; noise = r.changes; }
+  const P = parseUtterance(heard);
+  const res = {id:uid(), raw, heard, noise, cleaned:P.cleaned, unrecognized:P.unrecognized, items:P.items, ts:Date.now(), source, example:silent, logId:null};
+  for (const it of res.items){ evaluate(it); it.status = 'open'; }
+  // decide status
+  for (const it of res.items){ const c = it.calc, disp = it.actions.includes('dispense');
+    if (c.unmatched || (it.match.type==='ambiguous' && !it.chosen)) it.status = 'pending';
+    else if (!disp) it.status = 'info';
+    else if (c.blocked) it.status = 'blocked';
+    else if (c.needsConfirm) it.status = 'pending';
+    else it.status = 'auto'; }
+  RES = res;
+  if (!silent) res.logId = addLog(res);
+  for (const it of res.items) if (it.status==='auto') apply(it, true);
+  if (!silent) syncLog(res);
+  render();
+  if (!silent){ const txt = res.items.length ? alertText(res.items.filter(i=>i.status!=='done')) : MSG.none();
+    const lvl = worst(res.items); if (txt) say(txt, lvl); else if (res.items.every(i=>i.status==='done')) {} }
+}
+const worst = items => items.some(i=>i.calc&&i.calc.level==='danger') ? 'danger' : items.some(i=>i.calc&&i.calc.level==='warn') ? 'warn' : 'safe';
+const pendingItems = () => RES ? RES.items.filter(i=>i.status==='pending') : [];
+
+function apply(it, quiet){
+  evaluate(it); const c = it.calc;
+  if (c.blocked || !c.alloc.length){ it.status='blocked'; render(); return; }
+  const rec = []; let before = c.before;
+  for (const a of c.alloc){ const r = S.inv.find(x=>x.id===a.id); if (r){ r.strips -= a.take; rec.push({id:a.id, take:a.take, batch:a.batch}); } }
+  const taken = rec.reduce((s,x)=>s+x.take,0);
+  it.done = {ts:Date.now(), qty:taken, before, after:before-taken, rec, name:`${c.brandName}${c.strengths.length===1?' '+c.strengths[0]:''}`, short:c.shortage>0};
+  it.status = 'done'; save(); queueChange(1);
+  if (RES) syncLog(RES);
+  if (!quiet){ say(MSG.done(c.brandName, taken, before-taken), 'safe'); render(); }
+}
+function confirmItem(id){ const it = RES && RES.items.find(i=>i.id===id); if (!it) return; if (it.status!=='pending') return; apply(it); }
+function confirmAll(){ if (!RES) return; const list = pendingItems().filter(i=>i.brandKey && !(i.match.type==='ambiguous'&&!i.chosen)); list.forEach(i => apply(i, true));
+  const done = list.filter(i=>i.status==='done'); if (done.length){ const d = done[done.length-1].done; say(MSG.done(done[done.length-1].calc.brandName, d.qty, d.after), 'safe'); } syncLog(RES); render(); }
+function cancelAll(msg){ if (!RES) return; RES.items.forEach(i=>{ if (i.status==='pending') i.status='cancelled'; }); syncLog(RES); render(); toast(msg||'Cancelled'); }
+function undo(id){ const it = RES && RES.items.find(i=>i.id===id); if (!it || !it.done) return;
+  it.done.rec.forEach(x => { const r = S.inv.find(y=>y.id===x.id); if (r) r.strips += x.take; });
+  it.status='undone'; save(); queueChange(1); addManualLog(`Undo: ${it.done.name} ×${it.done.qty}`, ['UNDO '+it.done.name+' +'+it.done.qty], 'safe', 'Stock restored'); syncLog(RES); render(); renderInv(); toast('Deduction undone'); }
+function pickBrand(id, key){ const it = RES && RES.items.find(i=>i.id===id); if (!it) return; it.brandKey = key; it.chosen = true; it.corrected = true; it.match = {type:'exact', score:1, heard:it.match.heard||'', alts:[], top:[]}; it.strengthSpoken = null;
+  evaluate(it); const disp = it.actions.includes('dispense');
+  it.status = !disp ? 'info' : it.calc.blocked ? 'blocked' : it.calc.needsConfirm ? 'pending' : 'auto'; if (it.status==='auto') apply(it,true);
+  syncLog(RES); render(); const t = alertText([it]); if (t) say(t, it.calc.level); }
+function pickStrength(id, s){ const it = RES && RES.items.find(i=>i.id===id); if (!it) return; it.strengthSpoken = String(numStr(s)); it.corrected = true; evaluate(it);
+  it.status = it.calc.blocked ? 'blocked' : 'pending'; syncLog(RES); render(); }
+function takeAvailable(id){ const it = RES && RES.items.find(i=>i.id===id); if (!it) return; evaluate(it); it.qty = it.calc.usable; it.corrected = true; evaluate(it); it.status = it.calc.blocked ? 'blocked' : 'pending'; render(); }
+
+/* ---------- log ---------- */
+function chipsFor(res){ return res.items.map(it => { const c = it.calc||{}; const nm = c.brandName ? `${c.brandName}${(it.strengthSpoken||c.strengths&&c.strengths.length===1)?' '+(it.strengthSpoken? it.strengthSpoken : numStr(c.strengths[0])):''}` : '?';
+  const parts = it.actions.map(a => a==='dispense' ? `DISPENSE ${nm} ×${it.qty}` : a==='expiry_check' ? `EXPIRY ${nm}` : `STOCK ${nm}`);
+  if (c.lasa) parts.push(`LASA ${c.lasa.other.name}`); if (it.match.type==='fuzzy'||it.match.type==='ambiguous') if (!it.chosen) parts.push(`HEARD "${it.match.heard}"`);
+  return parts.map(t => ({text:t, level:c.level||'safe'})); }).flat(); }
+function outcomeOf(res){ const s = res.items.map(i=>i.status);
+  if (!s.length) return 'Not understood';
+  if (s.includes('pending')) return 'Awaiting confirmation';
+  const doneIt = res.items.filter(i=>i.status==='done');
+  if (doneIt.length) return 'Applied · ' + doneIt.map(i=>`${i.done.before} → ${i.done.after} strips`).join(', ') + (doneIt.some(i=>i.calc.reasons&&i.calc.reasons.length)?' · after confirmation':'');
+  if (s.includes('blocked')) return 'Blocked · nothing deducted';
+  if (s.every(x=>x==='cancelled')) return 'Cancelled · nothing deducted';
+  if (s.includes('undone')) return 'Applied then undone';
+  return 'Info shown'; }
+function addLog(res){ const e = {id:uid(), ts:res.ts, source:res.source, lang:S.lang, raw:res.raw, heard:res.heard, cleaned:res.cleaned, noise:res.noise, chips:[], level:'safe', outcome:''};
+  S.log.unshift(e); if (S.log.length>LOG_MAX) S.log.length = LOG_MAX; syncLog(res, e); queueChange(1); return e.id; }
+function addManualLog(raw, chips, level, outcome){ S.log.unshift({id:uid(), ts:Date.now(), source:'manual', lang:S.lang, raw, heard:raw, chips:chips.map(t=>({text:t,level})), level, outcome}); if (S.log.length>LOG_MAX) S.log.length=LOG_MAX; save(); renderLog(); }
+function logReply(raw, outcome){ S.log.unshift({id:uid(), ts:Date.now(), source:'voice', lang:S.lang, raw, heard:raw, chips:[{text:'CONFIRMATION', level:'safe'}], level:'safe', outcome}); save(); }
+function syncLog(res, e){ e = e || S.log.find(x=>x.id===res.logId); if (!e || res.example) return; e.chips = chipsFor(res); e.level = worst(res.items); e.outcome = outcomeOf(res); save(); renderLog(); }
+
+/* ---------- rendering ---------- */
+const actLabel = (it,a) => a==='dispense' ? `Dispense ${it.qty} strip${it.qty===1?'':'s'}` : a==='expiry_check' ? 'Expiry check' : 'Stock check';
+function renderItem(it){
+  if (it.status!=='done' && it.status!=='undone' && it.status!=='cancelled') evaluate(it); else if (!it.calc) evaluate(it);
+  else if (it.status==='done'||it.status==='undone'||it.status==='cancelled'){ const keep = it.done; const old = it.calc; evaluate(it); it.done = keep; }
+  const c = it.calc, lvl = c.level, disp = it.actions.includes('dispense');
+  if (c.unmatched || it.match.type==='none' && !it.brandKey){
+    return `<article class="item lvl-warn st-pending"><div class="ihead"><div><h3>Medicine not recognised</h3><p>“${esc(it.clause)}”</p></div><div class="acts">${it.actions.map(a=>`<span class="act">${actLabel(it,a)}</span>`).join('')}</div></div>
+      <div class="ibody"><div class="matchnote">${it.unknown?`${IC.warn} “${esc(it.unknown)}” is not on your shelf yet. <div class="chips"><button class="chip" data-act="addnew" data-name="${esc(it.unknown)}">Add ${esc(it.unknown)} to shelf</button></div><br>Or pick a medicine you meant:`:'Pick the medicine you meant.'}<div class="chips">${brands().map(b=>`<button class="chip" data-act="pick" data-id="${it.id}" data-key="${b.key}">${esc(b.name)}</button>`).join('')}</div></div></div></article>`; }
+  if (c.noStock) return `<article class="item lvl-danger"><div class="ihead"><h3>${esc(it.brandKey)}</h3></div><div class="ibody"><ul class="warns"><li class="danger">${IC.stop}Not on your shelf.</li></ul></div></article>`;
+  const spec = c.strengths.length===1 ? c.strengths[0] : '';
+  const sub = [c.generic, c.lasa && c.lasa.self.use].filter(Boolean).join(' · ');
+  let h = `<article class="item lvl-${lvl} st-${it.status}"><div class="ihead"><div><h3>${esc(c.brandName)} <small>${esc(spec)}</small></h3><p>${esc(sub)}</p></div><div class="acts">${it.actions.map(a=>`<span class="act">${esc(actLabel(it,a))}</span>`).join('')}</div></div><div class="ibody">`;
+  // heard / ambiguity
+  if ((it.match.type==='fuzzy' || it.match.type==='ambiguous') && !it.chosen){
+    const opts = [{key:it.brandKey, name:c.brandName}, ...it.match.alts.map(a=>({key:a.key,name:a.name}))].filter((o,i,a)=>a.findIndex(x=>x.key===o.key)===i);
+    h += `<div class="matchnote">${IC.warn} Heard “${esc(it.match.heard)}”. Closest: ${esc(c.brandName)} (${Math.round(it.match.score*100)}% match).${opts.length>1?' Others that sound close are listed below.':''}
+      <div class="chips">${opts.map(o=>`<button class="chip" data-act="pick" data-id="${it.id}" data-key="${o.key}">It is ${esc(o.name)}</button>`).join('')}</div></div>`; }
+  // LASA
+  if (c.lasa){ const L = c.lasa;
+    h += `<div class="lasa" role="alert"><h4>${IC.warn} Look-alike / sound-alike warning</h4><div class="vs">
+      <div class="side you"><b>${esc(L.self.name)}</b><span>${esc(L.self.generic)}${L.self.use?' · '+esc(L.self.use):''}</span></div>
+      <div class="side"><b>Do not confuse with ${esc(L.other.name)}</b><span>${esc(L.other.generic)}${L.other.use?' · '+esc(L.other.use):''}</span></div></div>
+      <p>${esc(L.risk)} ${esc(L.tip)}</p></div>`; }
+  h += `<div class="grid2">`;
+  // stock block
+  h += `<div class="box"><h4>${disp?'Stock deduction':'Stock'}</h4>`;
+  if (disp){
+    if (it.status==='done'){ const d=it.done; h += `<div class="flow"><span class="big num">${d.before}</span><span class="arrow">→</span><span class="big after num ${d.after<=LOW?'warn':''}">${d.after}</span><span class="u">strips</span></div><div class="sub">Dispensed ${d.qty} strip${d.qty===1?'':'s'} at ${fmtTime(d.ts)}</div>`; }
+    else if (c.blocked) h += `<div class="flow"><span class="big num">${c.usable}</span><span class="u">sellable strips</span></div><div class="sub bad">Nothing can be deducted.</div>`;
+    else h += `<div class="flow"><span class="big num">${c.before}</span><span class="arrow">→</span><span class="big after num ${c.shortage>0?'danger':c.after<=LOW?'warn':''}">${c.after}</span><span class="u">strips</span></div><div class="sub ${c.shortage>0?'bad':c.after<=LOW?'wn':''}">${c.shortage>0?`Short by ${c.shortage}. Only ${c.usable} available.`:c.after<=LOW?`Low stock after sale. Reorder soon.`:`Takes ${it.qty} from the earliest-expiring batch first.`}</div>`;
+  } else {
+    h += `<div class="flow"><span class="big num ${c.usable<=LOW?'after '+(c.usable===0?'danger':'warn'):''}">${c.usable}</span><span class="u">sellable strips${c.expiredRows.length?` · ${c.expiredRows.reduce((s,r)=>s+r.strips,0)} expired`:''}</span></div><div class="sub ${c.usable<=LOW?'wn':''}">${c.usable<=LOW?'Low stock. Reorder soon.':'Stock is healthy.'}</div>`; }
+  h += `</div>`;
+  // batch block
+  h += `<div class="box"><h4>Batch &amp; expiry</h4><div class="batches">` + c.rows.map(r => { const e = expStatus(r.expiry); const used = c.usedIds && c.usedIds.has(r.id) && it.status!=='done' ? c.alloc.find(a=>a.id===r.id).take : (it.status==='done' && it.done.rec.find(x=>x.id===r.id)?.take);
+    return `<div class="bt"><div><span class="mono">${esc(r.batch)}</span> · ${esc(fmtDate(r.expiry))}</div><div class="used num">${used?`−${used}`:''}</div><div class="meta">${badge(e.lvl, e.label)} <span class="num">${r.strips} strip${r.strips===1?'':'s'}</span></div></div>`; }).join('') + `</div></div></div>`;
+  // warnings
+  const W = c.warnings.filter(w => !(c.lasa && false));
+  if (W.length || (!c.lasa && lvl==='safe')) h += `<ul class="warns">${W.map(w=>`<li class="${w.lvl}">${w.lvl==='danger'?IC.stop:IC.warn}<span>${esc(w.text)}</span></li>`).join('') || `<li class="ok">${IC.ok}<span>No safety issues found. Batch is in date and stock is sufficient.</span></li>`}</ul>`;
+  // controls / state
+  if (it.status==='pending' && !(it.match.type==='ambiguous' && !it.chosen)){
+    const why = {lasa:'look-alike medicine', heard:'name was not heard clearly', strength:'strength mismatch', qty:'strip count assumed', near:'near-expiry batch', short:'not enough stock', corrected:'details were corrected'}; 
+    const rs = c.reasons.map(r=>why[r]).filter(Boolean);
+    const nm = `${c.brandName}${spec?' '+spec:''}`;
+    h += `<div class="btns">${c.strengthMismatch ? c.strengths.map(s=>`<button class="btn confirm" data-act="strength" data-id="${it.id}" data-s="${esc(s)}">Use ${esc(c.brandName)} ${esc(s)}</button>`).join('') :
+      c.shortage>0 && c.usable>0 ? `<button class="btn confirm" data-act="avail" data-id="${it.id}">Dispense ${c.usable} available</button>` :
+      `<button class="btn confirm" data-act="confirm" data-id="${it.id}">Yes, give ${esc(nm)} × ${it.qty}</button>`}
+      ${c.lasa && c.lasa.otherKey ? `<button class="btn" data-act="pick" data-id="${it.id}" data-key="${c.lasa.otherKey}">Switch to ${esc(c.lasa.other.name)}</button>`:''}
+      <button class="btn quiet" data-act="cancel" data-id="${it.id}">Cancel</button></div><div class="sub">Confirmation needed: ${esc(rs.join(', '))}. You can also say or type “haan” or “nahi”.</div>`; }
+  if (it.status==='done') h += `<div class="done"><span>${IC.ok} Done · ${it.done.qty} strip${it.done.qty===1?'':'s'} of ${esc(it.done.name)} deducted</span><button class="btn sm quiet" data-act="undo" data-id="${it.id}">Undo</button></div>`;
+  if (it.status==='undone') h += `<div class="done" style="background:var(--surface-2);color:var(--muted)"><span>Deduction undone. Stock restored.</span></div>`;
+  if (it.status==='cancelled') h += `<div class="sub">Cancelled. Nothing deducted.</div>`;
+  if (it.status==='blocked') h += `<ul class="warns"><li class="danger">${IC.stop}<span>Blocked. Nothing was deducted.</span></li></ul>`;
+  return h + `</div></article>`;
+}
+function render(){
+  const box = $('#result'), hint = $('#resultHint');
+  if (!RES){ box.innerHTML = `<div class="empty">Say or type a command. Stock changes only after a clear match, and every look-alike medicine needs one tap to confirm.</div>`; hint.textContent=''; return; }
+  const r = RES; hint.textContent = r.example ? '' : fmtTime(r.ts);
+  let h = r.example ? `<div class="examplebar">Example · read-only, no stock changed</div>` : '';
+  h += `<div class="heard"><div>Heard: <q>${esc(r.raw)}</q></div>`;
+  if (r.noise.length) h += `<div>Noise simulated: ${r.noise.map(n=>`<del>${esc(n.from)}</del> → <b>${esc(n.to)}</b>`).join(', ')}</div>`;
+  if (r.cleaned && r.cleaned.toLowerCase()!==r.heard.toLowerCase().replace(/\s+/g,' ')) h += `<div>Cleaned by the parser: <span class="mono">${esc(r.cleaned)}</span></div>`;
+  h += `</div>`;
+  if (!r.items.length) h += `<div class="empty">I could not find a medicine or an action in that. Try “Amaryl 2 mg ke 3 patte dena”.</div>`;
+  h += `<div class="items">${r.items.map(renderItem).join('')}</div>`;
+  if (r.unrecognized.length) h += `<p class="sub">Ignored: ${r.unrecognized.map(u=>`“${esc(u)}”`).join(', ')}</p>`;
+  const pend = pendingItems().filter(i=>i.brandKey && !(i.match.type==='ambiguous'&&!i.chosen));
+  if (pend.length>1) h += `<div class="btns" style="margin-top:12px"><button class="btn confirm" data-act="confirmall">Confirm all ${pend.length}</button><button class="btn quiet" data-act="cancelall">Cancel all</button></div>`;
+  h += `<div class="spoken" id="spokenline"></div>`;
+  box.innerHTML = h;
+  if (lastSpoken && !r.example) { const el = $('#spokenline'); if (el) el.innerHTML = `${S.mute?IC.mute:IC.spk}<span>${S.mute?'Muted. Would say':'Said aloud'}: <q>${esc(lastSpoken)}</q></span>`; }
+  renderInv(); renderLog();
+}
+function renderLog(){
+  const el = $('#log'); if (!S.log.length){ el.innerHTML = `<div class="empty">Every command, its parsed meaning and its safety status will be listed here.</div>`; return; }
+  el.innerHTML = S.log.map(e => `<div class="le"><div class="t"><span class="mono">${fmtTime(e.ts)}</span><span>${esc(e.source)} · ${esc(e.lang)}</span>${badge(e.level==='safe'?'safe':e.level, e.level==='safe'?'SAFE':e.level==='warn'?'WARNING':'DANGER')}</div>
+    <q>${esc(e.raw)}</q>${e.noise&&e.noise.length?`<div class="t"><span>Noise: ${e.noise.map(n=>esc(n.from+' → '+n.to)).join(', ')}</span></div>`:''}
+    <div class="parsed">${(e.chips||[]).map(c=>`<span class="p">${esc(c.text)}</span>`).join('')}</div><div class="o">${esc(e.outcome||'')}</div></div>`).join(''); }
+function renderInv(){
+  const q = $('#invFilter').value.trim().toLowerCase();
+  const rows = S.inv.slice().sort((a,b)=>a.brand.localeCompare(b.brand)||a.expiry.localeCompare(b.expiry)).filter(r => !q || [r.brand,r.strength,r.generic,r.batch].join(' ').toLowerCase().includes(q));
+  $('#invCount').textContent = `${S.inv.length} batches · ${S.inv.reduce((s,r)=>s+r.strips,0)} strips`;
+  $('#brandlist').innerHTML = brands().map(b=>`<option value="${esc(b.name)}">`).join('');
+  $('#inv').innerHTML = rows.map(r => { const e = expStatus(r.expiry), l = lasaFor(keyOf(r.brand));
+    const lvl = e.lvl==='danger' ? 'danger' : (e.lvl==='warn' || (r.strips<=LOW)) ? 'warn' : '';
+    return `<div class="inv ${lvl?'lvl-'+lvl:''}"><div class="nm">${esc(r.brand)} ${esc(r.strength)}<small>${esc(r.generic||'')}</small></div>
+      <div data-label="Batch" class="mono">${esc(r.batch)}</div>
+      <div data-label="Expiry"><div>${esc(fmtDate(r.expiry))}</div>${badge(e.lvl,e.label)}</div>
+      <div data-label="Strips"><span class="st num">${r.strips}</span> ${r.strips===0?badge('danger','OUT'):r.strips<=LOW?badge('warn','LOW'):''}</div>
+      <div class="ln" data-label="LASA note">${l?`${IC.warn} Not ${esc(l.other.name)} (${esc(l.other.generic)})`:'None marked'}</div>
+      <div class="invrow-act"><button class="btn sm" data-act="restock" data-id="${r.id}" aria-label="Add 10 strips to ${esc(r.brand)} batch ${esc(r.batch)}">+10</button></div></div>`; }).join('') || `<div class="empty">No batch matches that filter.</div>`;
+  $('#lasaTable').innerHTML = LASA.filter(p => S.inv.some(r=>keyOf(r.brand)===p.a.key||keyOf(r.brand)===p.b.key)).map(p=>`<div class="pair"><b>${esc(p.a.name)}</b><span class="x">≠</span><b>${esc(p.b.name)}</b><div>${esc(p.a.generic)} (${esc(p.a.use)}) vs ${esc(p.b.generic)} (${esc(p.b.use)})</div><div class="foot">${esc(p.tip)}</div></div>`).join('');
+}
+let toastT = null;
+function toast(m){ const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(()=>{ t.hidden = true; }, 2600); }
+
+/* ---------- voice input (Web Speech API fallback) ---------- */
+// WISPR FLOW: Flow dictates cleaned text into #utter system-wide; the built-in mic below is only a fallback for when Flow is not installed.
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, listening = false;
+function micMsg(text, warn){ const m = $('#micmsg'); m.hidden = !text; m.className = 'micmsg' + (warn?' warn':''); m.textContent = text||''; m.dataset.sticky = text ? '1' : ''; delete m.dataset.off; if (!text) { delete m.dataset.sticky; renderSync(); } }
+function setListening(on){ listening = on; const b = $('#mic'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); $('#micLabel').textContent = on ? 'Listening… tap to stop' : 'Tap to speak'; b.setAttribute('aria-label', on?'Stop voice input':'Start voice input'); }
+function toggleMic(){
+  if (!SR){ micMsg('This browser has no Web Speech API. Use Chrome or Edge, or dictate with Wispr Flow into the box.', true); return; }
+  if (listening){ try { rec.stop(); } catch(e){} return; }
+  rec = new SR(); rec.lang = S.lang; rec.interimResults = true; rec.maxAlternatives = 1; rec.continuous = false;
+  let finalText = '';
+  rec.onstart = () => { setListening(true); micMsg(''); };
+  rec.onresult = e => { let t = ''; for (let i=e.resultIndex;i<e.results.length;i++){ t += e.results[i][0].transcript; if (e.results[i].isFinal) finalText = t; } $('#utter').value = t; };
+  rec.onerror = e => { setListening(false); const m = {'not-allowed':'Microphone is blocked here. Previews and embedded views often block it. Open the page directly in Chrome on localhost, or dictate with Wispr Flow into the box.','service-not-allowed':'Speech service is blocked here. Type or dictate with Wispr Flow instead.','network':'Speech recognition needs internet. Type or dictate with Wispr Flow instead.','no-speech':'Did not hear anything. Tap the mic and try again.','audio-capture':'No microphone found.'}; micMsg(m[e.error] || `Mic error: ${e.error}`, true); };
+  rec.onend = () => { setListening(false); if (finalText) run(finalText, {source:'mic'}); };
+  try { rec.start(); } catch(e){ micMsg('Could not start the microphone.', true); }
+}
+
+/* ---------- inventory actions ---------- */
+function restock(id, n){ const r = S.inv.find(x=>x.id===id); if (!r) return; r.strips += n; save(); queueChange(1);
+  addManualLog(`Restock +${n} · ${r.brand} ${r.strength} · ${r.batch}`, [`RESTOCK ${r.brand} +${n}`], 'safe', `Now ${r.strips} strips`); renderInv(); if (RES) render(); toast(`${r.brand} ${r.strength}: ${r.strips} strips`); }
+function resetDemo(){ const fresh = defaults(); S.inv = fresh.inv; S.log = fresh.log; S.queue = 0; S.lastSync = Date.now(); RES = null; lastSpoken=''; save(); renderSync(); demo(); renderInv(); renderLog(); toast('Demo data reset'); }
+function demo(){ run('Augmentin 625 ka stock aur expiry batao', {source:'demo', silent:true}); }
+
+/* ---------- wire up ---------- */
+const SAMPLES = ['Bhaiya, do patte Amlong 20 mg ke nikalna, aur woh Calcimax ka expiry check karo.','Amaryl 2 mg ke 3 patte dena.','Dolo 650 ke 5 patte aur expiry check.','Augmentin 625 ka stock aur expiry batao.'];
+const EDGES = ['Amaryl 20 mg ke 2 patte dena','Amlon 20 ke do patte nikalo','अमरिल 2 मिलीग्राम के 3 पत्ते देना','Telma 40 ke 2 patte, Azithral 500 ka stock'];
+function chipHTML(list, cls){ return list.map((t,i)=>`<button class="chip ${cls}" type="button" data-sample="${esc(t)}">${esc(t)}</button>`).join(''); }
+$('#samples').innerHTML = chipHTML(SAMPLES,''); $('#edges').innerHTML = chipHTML(EDGES,'edge');
+document.addEventListener('click', e => {
+  const s = e.target.closest('[data-sample]'); if (s){ $('#utter').value = s.dataset.sample; run(s.dataset.sample, {source:'sample'}); return; }
+  const b = e.target.closest('[data-act]'); if (!b) return; const id = b.dataset.id;
+  switch (b.dataset.act){
+    case 'confirm': confirmItem(id); break; case 'cancel': { const it = RES.items.find(i=>i.id===id); if (it){ it.status='cancelled'; syncLog(RES); render(); } break; }
+    case 'confirmall': confirmAll(); break; case 'cancelall': cancelAll(); break; case 'undo': undo(id); break;
+    case 'pick': pickBrand(id, b.dataset.key); break; case 'strength': pickStrength(id, b.dataset.s); break; case 'avail': takeAvailable(id); break;
+    case 'restock': restock(id, 10); break;
+    case 'addnew': { const d = $('#addbox'); d.open = true; const nm = b.dataset.name; $('#f-brand').value = nm.charAt(0).toUpperCase()+nm.slice(1); d.scrollIntoView({behavior:'smooth', block:'center'}); $('#f-str').focus(); toast('Fill strength, batch, expiry and strips, then save'); break; } }
+});
+$('#run').addEventListener('click', () => run($('#utter').value, {source:'text'}));
+$('#utter').addEventListener('keydown', e => { if (e.key==='Enter' && !e.shiftKey){ e.preventDefault(); run($('#utter').value, {source:'text'}); } });
+$('#mic').addEventListener('click', toggleMic);
+$('#lang').value = S.lang; $('#lang').addEventListener('change', e => { S.lang = e.target.value; save(); });
+$('#noise').checked = S.noise; $('#noise').addEventListener('change', e => { S.noise = e.target.checked; save(); toast(S.noise?'Noise on: names may be garbled before parsing':'Noise off'); });
+$('#offToggle').addEventListener('click', () => { S.simOffline = !S.simOffline; save(); if (S.simOffline) renderSync(); else maybeSync(); toast(S.simOffline?'Offline mode: everything keeps working locally':'Back online'); });
+$('#muteToggle').addEventListener('click', () => { S.mute = !S.mute; save(); if (S.mute) { try{speechSynthesis.cancel();}catch(e){} } renderSync(); render(); });
+window.addEventListener('online', maybeSync); window.addEventListener('offline', renderSync);
+$('#clearLog').addEventListener('click', () => { S.log = []; save(); renderLog(); });
+$('#invFilter').addEventListener('input', renderInv);
+let resetArmed = null;
+$('#reset').addEventListener('click', e => { const b = e.currentTarget; if (resetArmed){ clearTimeout(resetArmed); resetArmed=null; b.textContent='Reset demo data'; resetDemo(); } else { b.textContent='Tap again to reset'; resetArmed = setTimeout(()=>{ resetArmed=null; b.textContent='Reset demo data'; }, 3000); } });
+$('#f-exp').value = addDays(365);
+$('#addForm').addEventListener('submit', e => { e.preventDefault();
+  const brand = $('#f-brand').value.trim(), strength = $('#f-str').value.trim(), generic = $('#f-gen').value.trim(), batch = $('#f-batch').value.trim(), expiry = $('#f-exp').value, qty = parseInt($('#f-qty').value,10), lasa = $('#f-lasa').value.trim();
+  if (!brand || !batch || !expiry || !(qty>0)) { toast('Fill brand, batch, expiry and strips'); return; }
+  const ex = S.inv.find(r => keyOf(r.brand)===keyOf(brand) && r.strength.toLowerCase()===strength.toLowerCase() && r.batch.toLowerCase()===batch.toLowerCase());
+  if (ex){ ex.strips += qty; ex.expiry = expiry; } else S.inv.push({id:uid(), brand, strength, generic, batch, expiry, strips:qty, ...(lasa?{lasaNote:lasa}:{})});
+  save(); queueChange(1); addManualLog(`${ex?'Restock':'New batch'} · ${brand} ${strength} · ${batch} ×${qty}`, [`${ex?'RESTOCK':'ADD'} ${brand} +${qty}`], 'safe', 'Saved to shelf'); renderInv(); if (RES) render();
+  toast(`${brand} ${strength} saved`); e.target.reset(); $('#f-qty').value = 10; $('#f-exp').value = addDays(365); });
+
+renderSync(); renderInv(); renderLog(); demo();
+if (S.queue>0 && !isOffline()) maybeSync();
+// expose for testing
+window.__av = {parseUtterance, applyNoise, run, S:()=>S, matchBrand};
+})();
+</script>
+</body></html>

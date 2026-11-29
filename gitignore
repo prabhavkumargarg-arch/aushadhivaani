@@ -1,0 +1,10 @@
+# secrets (none are used, but never commit them)
+.env
+.env.*
+*.pem
+*.key
+# OS / editor
+.DS_Store
+.vscode/
+*.log
+node_modules/
